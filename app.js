@@ -83,7 +83,13 @@ $("cakeForm").addEventListener("submit",async e=>{e.preventDefault();const id=$(
 window.editCake=id=>{const c=cakes.find(x=>x.id===id);if(!c)return;$("cakeId").value=c.id;$("cakeName").value=c.name;$("cakeAvailable").value=String(c.available);$("cakeReason").value=c.reason||"";$("cakeFormTitle").textContent="Modifier le gâteau";if(c.photo_url){$("cakePreview").src=c.photo_url;$("cakePreview").classList.remove("hidden")}$("cakeForm").classList.remove("hidden");$("cakeForm").scrollIntoView({behavior:"smooth"});};
 window.deleteCake=async id=>{const c=cakes.find(x=>x.id===id);if(!c||!confirm(`Supprimer ${c.name} du catalogue ?`))return;const {error}=await db.from("cakes").delete().eq("id",id);if(error)err(error);};
 $("exportCsv").addEventListener("click",()=>{const heads=["Date de retrait","Gâteau","Nombre de personnes","Client","Téléphone","Vendeur","Paiement","État","Remarque"];const rows=orders.filter(o=>!o.deleted_at).map(o=>[o.pickup_date,o.cake,o.size,o.customer,o.phone,o.seller,o.paid,o.status,o.note]);const csv=[heads,...rows].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");const url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=`commandes-${today()}.csv`;a.click();URL.revokeObjectURL(url);});
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginError").textContent="";const {data,error}=await db.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});if(error){$("loginError").textContent="Connexion impossible : vérifiez l'e-mail et le mot de passe.";return;}user=data.user;showLogin(false);await load();subscribe();});
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginError").textContent="";const {data,error}=await db.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
+if(error){
+  console.error("Erreur Supabase :", error);
+  $("loginError").textContent = "Erreur : " + error.message;
+  return;
+}
+    user=data.user;showLogin(false);await load();subscribe();});
 $("logoutButton").addEventListener("click",async()=>{if(channel)await db.removeChannel(channel);await db.auth.signOut();user=null;showLogin(true);});
 async function init(){
  $("today").textContent=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});$("orderDate").value=today();
