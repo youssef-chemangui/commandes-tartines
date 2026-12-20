@@ -1,6 +1,12 @@
 // Application partagée : Supabase Auth + PostgreSQL + Realtime + Storage.
-const SUPABASE_URL = "COLLER_ICI_PROJECT_URL";
-const SUPABASE_ANON_KEY = "COLLER_ICI_PUBLISHABLE_KEY";
+const SUPABASE_URL = "https://bxwbampgtkcymfbrytxw.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_Lp1_i1GRpal5Tlz7Nx97lg_Dkx_KQud";
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+);
+
+console.log("Connexion Supabase initialisée");
 const TRASH_MS = 48 *  60 * 60 * 1000;
 const $ = id => document.getElementById(id);
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
