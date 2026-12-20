@@ -1,0 +1,217 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestion – Tartines d'Autrefois × Lallemand</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div id="loginScreen" class="login-screen">
+  <form id="loginForm" class="login-card">
+    <p class="eyebrow">ESPACE PROFESSIONNEL</p>
+    <h2>Connexion</h2>
+    <p class="muted">Connectez-vous avec le compte de votre établissement.</p>
+    <label>Adresse e-mail<input id="loginEmail" type="email" autocomplete="username" required></label>
+    <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" type="submit">Se connecter</button>
+    <p id="loginError" class="login-error"></p>
+  </form>
+</div>
+
+<header class="header">
+  <div>
+    <p class="eyebrow">ESPACE PROFESSIONNEL</p>
+    <h1>Tartines d'Autrefois <span>×</span> Pâtisserie Lallemand</h1>
+  </div>
+  <div class="header-right"><div class="header-date" id="today"></div><button id="logoutButton" class="btn secondary hidden" type="button">Déconnexion</button></div>
+</header>
+
+<nav class="navigation">
+  <button class="nav active" data-page="dashboard">Tableau de bord</button>
+  <button class="nav" data-page="orders">Commandes</button>
+  <button class="nav" data-page="availability">Disponibilités</button>
+  <button class="nav" data-page="cakes">Catalogue</button>
+  <button class="nav" data-page="trash">Corbeille</button>
+</nav>
+
+<main>
+  <!-- TABLEAU DE BORD -->
+  <section id="dashboard" class="page">
+    <div class="welcome">
+      <p class="eyebrow">VOTRE ACTIVITÉ</p>
+      <h2>Bienvenue dans votre espace de gestion.</h2>
+      <p>Retrouvez les commandes et les disponibilités en un coup d'œil.</p>
+    </div>
+
+    <div class="stats">
+      <article class="stat"><span>Commandes aujourd'hui</span><strong id="todayCount">0</strong></article>
+      <article class="stat"><span>À préparer</span><strong id="pendingCount">0</strong></article>
+      <article class="stat"><span>Non réglées</span><strong id="unpaidCount">0</strong></article>
+      <article class="stat"><span>Gâteaux disponibles</span><strong id="availableCount">0</strong></article>
+    </div>
+
+    <div class="panel">
+      <h2>Prochaines commandes</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Gâteau</th><th>Client</th>
+              <th>Format</th><th>Paiement</th><th>État</th>
+            </tr>
+          </thead>
+          <tbody id="upcomingTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMMANDES -->
+  <section id="orders" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">SUIVI DES VENTES</p><h2>Gestion des commandes</h2></div>
+      <button class="btn primary" id="newOrder">+ Nouvelle commande</button>
+    </div>
+
+    <div class="toolbar">
+      <input id="searchOrder" placeholder="Rechercher un client, gâteau, téléphone...">
+      <input id="filterMonth" type="month">
+      <button class="btn secondary" id="exportCsv">Exporter Excel (CSV)</button>
+    </div>
+
+    <div class="panel">
+      <form id="orderForm" class="form hidden">
+        <h3 id="orderFormTitle">Nouvelle commande</h3>
+        <input type="hidden" id="orderId">
+
+        <div class="form-grid">
+          <label>Date de retrait *
+            <input id="orderDate" type="date" required>
+          </label>
+          <label>Gâteau / commande *
+            <select id="orderCake" required></select>
+          </label>
+          <label>Nombre de personnes
+            <input id="orderSize" list="sizes" placeholder="Ex. 6 personnes">
+            <datalist id="sizes">
+              <option value="4 personnes"><option value="6 personnes">
+              <option value="8 personnes"><option value="10 personnes">
+              <option value="12 personnes"><option value="15 personnes">
+              <option value="20 personnes">
+            </datalist>
+          </label>
+          <label>Nom du client *
+            <input id="customer" required placeholder="Nom et prénom">
+          </label>
+          <label>Téléphone
+            <input id="phone" type="tel" placeholder="06...">
+          </label>
+          <label>Vendeur / vendeuse
+            <input id="seller" placeholder="Nom du vendeur">
+          </label>
+          <label>Paiement
+            <select id="paid">
+              <option value="Non réglé">Non réglé</option>
+              <option value="Réglé">Réglé</option>
+            </select>
+          </label>
+          <label>État
+            <select id="status">
+              <option>À préparer</option>
+              <option>En préparation</option>
+              <option>Prête</option>
+              <option>Remise au client</option>
+            </select>
+          </label>
+          <label class="full-width">Remarque
+            <textarea id="note" rows="2" placeholder="Parfum, décoration, consignes..."></textarea>
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn secondary" id="cancelOrder">Annuler</button>
+          <button class="btn primary" type="submit">Enregistrer</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Gâteau</th><th>Format</th><th>Client</th>
+              <th>Téléphone</th><th>Vendeur</th><th>Paiement</th>
+              <th>État</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- DISPONIBILITÉS -->
+  <section id="availability" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">INFORMATIONS PRODUITS</p><h2>Disponibilité des gâteaux</h2></div>
+      <button class="btn primary" data-go="cakes">+ Ajouter un gâteau</button>
+    </div>
+    <p class="muted">Mettez à jour la disponibilité et indiquez un motif si le gâteau est indisponible.</p>
+    <div id="availabilityGrid" class="cake-grid"></div>
+  </section>
+
+  <!-- CATALOGUE -->
+  <section id="cakes" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">PRODUITS</p><h2>Catalogue des gâteaux</h2></div>
+      <button class="btn primary" id="newCake">+ Ajouter un gâteau</button>
+    </div>
+
+    <div class="panel">
+      <form id="cakeForm" class="form hidden">
+        <h3 id="cakeFormTitle">Ajouter un gâteau</h3>
+        <input type="hidden" id="cakeId">
+        <div class="form-grid">
+          <label>Nom du gâteau *
+            <input id="cakeName" required placeholder="Ex. Fraisier">
+          </label>
+          <label>Disponibilité
+            <select id="cakeAvailable">
+              <option value="true">Disponible</option>
+              <option value="false">Non disponible</option>
+            </select>
+          </label>
+          <label class="full-width">Motif si indisponible
+            <input id="cakeReason" placeholder="Ex. Rupture, saison, sur commande...">
+          </label>
+          <label class="full-width">Photo du gâteau
+            <input id="cakePhoto" type="file" accept="image/*">
+            <img id="cakePreview" class="photo-preview hidden" alt="Aperçu du gâteau">
+            <small class="muted">La photo sera stockée en ligne et visible sur les deux tablettes.</small>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn secondary" id="cancelCake">Annuler</button>
+          <button class="btn primary" type="submit">Enregistrer</button>
+        </div>
+      </form>
+      <div id="cakeList"></div>
+    </div>
+  </section>
+
+  <section id="trash" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">ARCHIVAGE TEMPORAIRE</p><h2>Corbeille des commandes</h2></div>
+      <span class="tag red">Suppression après 48 h</span>
+    </div>
+    <p class="muted">Les commandes supprimées ou récupérées restent restaurables pendant 48 heures.</p>
+    <div class="panel"><div id="trashList"></div></div>
+  </section>
+</main>
+
+<footer>Gestion interne · Tartines d'Autrefois × Pâtisserie Lallemand</footer>
+<script src="app.js"></script>
+</body>
+</html>
