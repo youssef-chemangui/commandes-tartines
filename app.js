@@ -126,8 +126,16 @@ function render() {
   $("unpaidCount").textContent = active.filter(o => o.paid === "Non réglé").length;
   $("availableCount").textContent = cakes.filter(c => c.available).length;
 
+  // Commandes à retirer aujourd'hui (pas encore remises au client)
+  const todays = active
+    .filter(o => o.pickup_date === today() && o.status !== "Remise au client")
+    .sort((a, b) => (a.customer || "").localeCompare(b.customer || "", "fr"));
+  $("todayTable").innerHTML = todays.length
+    ? todays.map(o => `<tr><td><b>${esc(o.cake)}</b></td><td>${esc(o.size || "—")}</td><td>${esc(o.customer)}</td><td>${esc(o.phone || "—")}</td><td>${payTag(o.paid)}</td><td>${esc(o.status)}</td><td class="note-cell">${esc(o.note || "—")}</td></tr>`).join("")
+    : "<tr><td colspan=\"7\" class=\"empty\">Aucune commande à retirer aujourd'hui.</td></tr>";
+
   const upcoming = active
-    .filter(o => o.pickup_date >= today() && o.status !== "Remise au client")
+    .filter(o => o.pickup_date > today() && o.status !== "Remise au client")
     .sort((a, b) => a.pickup_date.localeCompare(b.pickup_date))
     .slice(0, 8);
   $("upcomingTable").innerHTML = upcoming.length

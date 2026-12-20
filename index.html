@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gestion – Tartines d'Autrefois × Lallemand</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -23,6 +23,7 @@
   <button class="nav" data-page="cakes">Catalogue</button>
   <button class="nav" data-page="trash">Corbeille</button>
 </nav>
+<div class="awning" aria-hidden="true"></div>
 
 <main>
   <!-- TABLEAU DE BORD -->
@@ -38,6 +39,21 @@
       <article class="stat"><span>À préparer</span><strong id="pendingCount">0</strong></article>
       <article class="stat"><span>Non réglées</span><strong id="unpaidCount">0</strong></article>
       <article class="stat"><span>Gâteaux disponibles</span><strong id="availableCount">0</strong></article>
+    </div>
+
+    <div class="panel">
+      <h2>À retirer aujourd'hui</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Gâteau</th><th>Format</th><th>Client</th>
+              <th>Téléphone</th><th>Paiement</th><th>État</th><th>Remarque</th>
+            </tr>
+          </thead>
+          <tbody id="todayTable"></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="panel">

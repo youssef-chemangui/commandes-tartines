@@ -297,3 +297,7 @@ footer { padding: 30px; text-align: center; color: var(--muted); font-size: 13px
   .cake-row { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- Tableau de bord : blocs empilés ---------- */
+.panel + .panel { margin-top: 22px; }
+.note-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
