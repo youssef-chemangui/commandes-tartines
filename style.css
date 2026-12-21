@@ -301,3 +301,25 @@ footer { padding: 30px; text-align: center; color: var(--muted); font-size: 13px
 /* ---------- Tableau de bord : blocs empilés ---------- */
 .panel + .panel { margin-top: 22px; }
 .note-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+
+/* ---------- Connexion ---------- */
+body.locked > :not(.login-screen) { display: none !important; }
+.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--page); }
+.login-card {
+  width: 100%; max-width: 410px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 24px;
+  padding: 36px 32px; display: grid; gap: 14px;
+}
+.login-card h2 { margin: 0; font-size: 32px; line-height: 1.1; }
+.login-card .muted { margin: 0 0 4px; }
+.login-card label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.login-card .btn { width: 100%; margin-top: 6px; }
+.login-error { margin: 0; min-height: 20px; color: var(--red); font-size: 14px; font-weight: 600; }
+
+/* ---------- Zone utilisateur dans l'en-tête ---------- */
+.header-right { display: grid; gap: 8px; justify-items: end; }
+.user-zone { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.user-badge { font-size: 13px; font-weight: 600; color: var(--rose); margin-right: 4px; }
+.header-btn { min-height: 36px; padding: 0 14px; font-size: 13px; background: rgba(255,255,255,.12); color: #fff7f4; }
+.header-btn:hover { background: rgba(255,255,255,.22); }
+@media (max-width: 600px) { .header-right { justify-items: start; } .user-zone { justify-content: flex-start; } }

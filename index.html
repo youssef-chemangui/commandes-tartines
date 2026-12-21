@@ -4,16 +4,35 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gestion – Tartines d'Autrefois × Lallemand</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
+<body class="locked">
+<div id="loginScreen" class="login-screen hidden">
+  <form id="loginForm" class="login-card">
+    <p class="eyebrow">Espace professionnel</p>
+    <h2>Connexion</h2>
+    <p class="muted">Connectez-vous avec votre pseudo.</p>
+    <label>Pseudo<input id="loginPseudo" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" type="submit">Se connecter</button>
+    <p id="loginError" class="login-error"></p>
+  </form>
+</div>
+
 <header class="header">
   <div>
     <p class="eyebrow">ESPACE PROFESSIONNEL</p>
     <h1>Tartines d'Autrefois <span>×</span> Pâtisserie Lallemand</h1>
   </div>
-  <div class="header-right"><div class="header-date" id="today"></div></div>
+  <div class="header-right">
+    <div class="header-date" id="today"></div>
+    <div class="user-zone">
+      <span id="userBadge" class="user-badge"></span>
+      <button id="passwordButton" class="btn header-btn" type="button">Mot de passe</button>
+      <button id="logoutButton" class="btn header-btn" type="button">Déconnexion</button>
+    </div>
+  </div>
 </header>
 
 <nav class="navigation">
@@ -22,6 +41,7 @@
   <button class="nav" data-page="availability">Disponibilités</button>
   <button class="nav" data-page="cakes">Catalogue</button>
   <button class="nav" data-page="trash">Corbeille</button>
+  <button class="nav hidden" id="navTeam" data-page="team">Équipe</button>
 </nav>
 <div class="awning" aria-hidden="true"></div>
 
@@ -212,9 +232,28 @@
     <p class="muted">Les commandes supprimées ou récupérées restent restaurables pendant 48 heures.</p>
     <div class="panel"><div id="trashList"></div></div>
   </section>
+  <!-- ÉQUIPE (administrateur) -->
+  <section id="team" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">Administration</p><h2>Équipe</h2></div>
+    </div>
+    <div class="panel">
+      <form id="teamForm" class="form">
+        <h3>Ajouter un membre</h3>
+        <div class="form-grid">
+          <label>Prénom *<input id="teamPrenom" required placeholder="Prénom"></label>
+          <label>Nom *<input id="teamNom" required placeholder="Nom"></label>
+          <label>Mot de passe (8 caractères minimum) *<input id="teamPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+          <p id="pseudoPreview" class="muted full-width"></p>
+        </div>
+        <div class="form-actions"><button class="btn primary" type="submit">Créer le compte</button></div>
+      </form>
+      <div id="teamList"></div>
+    </div>
+  </section>
 </main>
 
 <footer>Gestion interne · Tartines d'Autrefois × Pâtisserie Lallemand</footer>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

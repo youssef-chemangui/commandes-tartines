@@ -11,8 +11,11 @@ const db = window.supabase.createClient(
 const TRASH_MS = 48 * 60 * 60 * 1000; // conservation en corbeille : 48 h
 const POLL_MS = 30 * 1000;            // filet de sécurité si Realtime est coupé
 const $ = id => document.getElementById(id);
+const EMAIL_DOMAIN = "tartines.local"; // le pseudo est converti en e-mail interne (jamais utilisé pour envoyer des mails)
+const pseudoToEmail = p => String(p).trim().replace(/\s+/g, "").toLowerCase() + "@" + EMAIL_DOMAIN;
 
 let cakes = [], orders = [];
+let user = null, profile = null;
 let channel = null, photoFile = null;
 let loading = false, pendingLoad = false;
 let loadTimer = null, resubTimer = null;
@@ -46,6 +49,7 @@ function setStatus(msg) {
 }
 
 function nav(page) {
+  if (page === "team" && profile?.role !== "admin") return;
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("hidden", x.id !== page));
   document.querySelectorAll(".nav").forEach(x => x.classList.toggle("active", x.dataset.page === page));
 }
@@ -54,6 +58,7 @@ document.querySelectorAll("[data-go]").forEach(x => x.addEventListener("click", 
 
 /* ---------- Chargement des données (un seul à la fois) ---------- */
 async function load() {
+  if (!user) return;
   if (loading) { pendingLoad = true; return; } // un chargement est en cours : on en rejouera un seul après
   loading = true;
   try {
@@ -97,6 +102,7 @@ async function purgeExpired(list) {
 /* ---------- Realtime ---------- */
 function subscribe() {
   clearTimeout(resubTimer);
+  if (!user) return;
   if (channel) { const old = channel; channel = null; db.removeChannel(old); }
   const ch = db.channel("shared-tartines")
     .on("postgres_changes", { event: "*", schema: "public", table: "cakes" }, () => scheduleLoad())
@@ -363,21 +369,149 @@ $("exportCsv").addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-/* ---------- Démarrage (accès direct, sans connexion) ---------- */
-function init() {
-  // Si l'ancien écran de connexion / bouton de déconnexion existent encore dans le HTML, on les masque.
-  $("loginScreen")?.classList.add("hidden");
-  $("logoutButton")?.classList.add("hidden");
+/* ---------- Connexion / session ---------- */
+function showLogin(on) {
+  $("loginScreen").classList.toggle("hidden", !on);
+  document.body.classList.toggle("locked", on);
+}
 
+async function startApp(session) {
+  const { data, error } = await db.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
+  if (error || !data) {
+    await db.auth.signOut();
+    stopApp();
+    $("loginError").textContent = error ? "Erreur : " + error.message : "Ce compte n'est pas autorisé.";
+    return false;
+  }
+  user = session.user;
+  profile = data;
+  $("userBadge").textContent = `${data.prenom} ${data.nom}${data.role === "admin" ? " · Admin" : ""}`;
+  $("navTeam").classList.toggle("hidden", data.role !== "admin");
+  showLogin(false);
+  load();
+  subscribe();
+  loadTeam();
+  return true;
+}
+
+function stopApp() {
+  clearTimeout(loadTimer);
+  clearTimeout(resubTimer);
+  if (channel) { const old = channel; channel = null; db.removeChannel(old); }
+  user = null; profile = null; cakes = []; orders = [];
+  setStatus("");
+  $("navTeam").classList.add("hidden");
+  nav("dashboard");
+  showLogin(true);
+}
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("loginError").textContent = "";
+  const { data, error } = await db.auth.signInWithPassword({
+    email: pseudoToEmail($("loginPseudo").value),
+    password: $("loginPassword").value
+  });
+  if (error) {
+    $("loginError").textContent = /invalid/i.test(error.message) ? "Pseudo ou mot de passe incorrect." : "Erreur : " + error.message;
+    return;
+  }
+  $("loginPassword").value = "";
+  await startApp(data.session);
+});
+
+$("logoutButton").addEventListener("click", async () => {
+  await db.auth.signOut();
+  stopApp();
+});
+
+$("passwordButton").addEventListener("click", async () => {
+  const p = prompt("Nouveau mot de passe (8 caractères minimum) :");
+  if (p === null) return;
+  if (p.length < 8) { alert("Le mot de passe doit contenir au moins 8 caractères."); return; }
+  const { error } = await db.auth.updateUser({ password: p });
+  if (error) err(error); else alert("Mot de passe modifié.");
+});
+
+// Session expirée ou fermée depuis un autre onglet
+db.auth.onAuthStateChange(event => { if (event === "SIGNED_OUT" && user) stopApp(); });
+
+/* ---------- Équipe (administrateur) ---------- */
+async function loadTeam() {
+  if (profile?.role !== "admin") return;
+  const { data, error } = await db.from("profiles").select("*").order("created_at");
+  if (error) { console.error(error); return; }
+  $("teamList").innerHTML = (data || []).map(p => {
+    const isMe = p.id === user?.id;
+    const isAdmin = p.role === "admin";
+    let buttons = "";
+    if (!isMe) {
+      buttons = isAdmin
+        ? `<button class="action" onclick="setMemberRole('${p.id}','member')">Retirer admin</button>`
+        : `<button class="action" onclick="setMemberRole('${p.id}','admin')">Passer admin</button> <button class="action" onclick="resetMemberPassword('${p.id}')">Nouveau mot de passe</button> <button class="action" onclick="deleteMember('${p.id}')">Supprimer</button>`;
+    }
+    return `<div class="cake-row"><div><b>${esc(p.prenom)} ${esc(p.nom)}</b> <span class="tag ${isAdmin ? "" : "green"}">${isAdmin ? "Admin" : "Membre"}</span>${isMe ? ' <small class="muted">(vous)</small>' : ""}<br><small class="muted">Pseudo : ${esc(p.pseudo)}</small></div><div>${buttons}</div></div>`;
+  }).join("");
+}
+
+// Aperçu du pseudo (la numérotation éventuelle est calculée par la base)
+const slug = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function pseudoPreview() {
+  const pre = slug($("teamPrenom").value).replace(/[^A-Za-z0-9]/g, "");
+  const nom = slug($("teamNom").value).replace(/[^A-Za-z]/g, "");
+  $("pseudoPreview").textContent = pre && nom
+    ? `Pseudo créé automatiquement : ${pre.charAt(0).toUpperCase() + pre.slice(1).toLowerCase()}${nom.charAt(0).toUpperCase()} (un chiffre est ajouté s'il existe déjà)`
+    : "Le pseudo est créé automatiquement : prénom + initiale du nom (ex. EmilieL).";
+}
+$("teamPrenom").addEventListener("input", pseudoPreview);
+$("teamNom").addEventListener("input", pseudoPreview);
+pseudoPreview();
+
+$("teamForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const { data, error } = await db.rpc("create_member", {
+    p_nom: $("teamNom").value.trim(),
+    p_prenom: $("teamPrenom").value.trim(),
+    p_password: $("teamPassword").value
+  });
+  if (error) { err(error); return; }
+  $("teamForm").reset();
+  pseudoPreview();
+  await loadTeam();
+  alert(`Compte créé.\nPseudo : ${data}\nCommuniquez le pseudo et le mot de passe à la personne.`);
+});
+
+window.setMemberRole = async (id, role) => {
+  const msg = role === "admin"
+    ? "Donner les droits d'administrateur à ce membre ? Il pourra créer et supprimer des comptes."
+    : "Retirer les droits d'administrateur à cette personne ?";
+  if (!confirm(msg)) return;
+  const { error } = await db.rpc("set_member_role", { p_id: id, p_role: role });
+  if (error) err(error); else loadTeam();
+};
+window.resetMemberPassword = async id => {
+  const p = prompt("Nouveau mot de passe du membre (8 caractères minimum) :");
+  if (p === null) return;
+  const { error } = await db.rpc("set_member_password", { p_id: id, p_password: p });
+  if (error) err(error); else alert("Mot de passe modifié.");
+};
+window.deleteMember = async id => {
+  if (!confirm("Supprimer ce compte ? Cette personne ne pourra plus se connecter.")) return;
+  const { error } = await db.rpc("delete_member", { p_id: id });
+  if (error) err(error); else loadTeam();
+};
+
+/* ---------- Démarrage ---------- */
+async function init() {
   $("today").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("orderDate").value = today();
 
-  load();
-  subscribe();
+  const { data: { session } } = await db.auth.getSession();
+  if (session) await startApp(session); else showLogin(true);
 
   // Filet de sécurité : rechargement périodique si l'onglet est visible et la tablette en ligne
-  setInterval(() => { if (!document.hidden && navigator.onLine) scheduleLoad(0); }, POLL_MS);
+  setInterval(() => { if (user && !document.hidden && navigator.onLine) scheduleLoad(0); }, POLL_MS);
   // Met à jour le compte à rebours de la corbeille
-  setInterval(() => { if (!document.hidden) render(); }, 60 * 1000);
+  setInterval(() => { if (user && !document.hidden) render(); }, 60 * 1000);
 }
 init();
