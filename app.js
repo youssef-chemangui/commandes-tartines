@@ -532,7 +532,11 @@ let historyRows = [];
 async function loadHistory() {
   if (profile?.role !== "admin") return;
   const { data, error } = await db.from("history").select("*").order("created_at", { ascending: false }).limit(500);
-  if (error) { console.error(error); return; }
+  if (error) {
+    console.error(error);
+    $("historyTable").innerHTML = `<tr><td colspan="4" class="empty">Impossible de charger l'historique : ${esc(error.message)}</td></tr>`;
+    return;
+  }
   historyRows = data || [];
   const sel = $("historyUser"), cur = sel.value;
   const users = [...new Set(historyRows.map(h => h.user_label))].sort((a, b) => a.localeCompare(b, "fr"));
@@ -571,3 +575,8 @@ async function init() {
   setInterval(() => { if (user && !document.hidden) render(); }, 60 * 1000);
 }
 init();
+
+// Application installable (icône sur la tablette / le PC)
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(console.error));
+}
