@@ -323,3 +323,8 @@ body.locked > :not(.login-screen) { display: none !important; }
 .header-btn { min-height: 36px; padding: 0 14px; font-size: 13px; background: rgba(255,255,255,.12); color: #fff7f4; }
 .header-btn:hover { background: rgba(255,255,255,.22); }
 @media (max-width: 600px) { .header-right { justify-items: start; } .user-zone { justify-content: flex-start; } }
+
+/* ---------- Historique & champ en lecture seule ---------- */
+.history-detail { white-space: normal; min-width: 260px; max-width: 560px; }
+.toolbar select { flex: 0 1 260px; width: auto; }
+input[readonly] { background: #f6ece9; color: var(--muted); cursor: default; }

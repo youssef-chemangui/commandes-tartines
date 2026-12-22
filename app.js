@@ -12,6 +12,7 @@ const TRASH_MS = 48 * 60 * 60 * 1000; // conservation en corbeille : 48 h
 const POLL_MS = 30 * 1000;            // filet de sécurité si Realtime est coupé
 const $ = id => document.getElementById(id);
 const EMAIL_DOMAIN = "tartines.local"; // le pseudo est converti en e-mail interne (jamais utilisé pour envoyer des mails)
+const sellerName = () => profile ? `${profile.prenom} ${profile.nom}` : "";
 const pseudoToEmail = p => String(p).trim().replace(/\s+/g, "").toLowerCase() + "@" + EMAIL_DOMAIN;
 
 let cakes = [], orders = [];
@@ -49,7 +50,8 @@ function setStatus(msg) {
 }
 
 function nav(page) {
-  if (page === "team" && profile?.role !== "admin") return;
+  if ((page === "team" || page === "history") && profile?.role !== "admin") return;
+  if (page === "history") loadHistory();
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("hidden", x.id !== page));
   document.querySelectorAll(".nav").forEach(x => x.classList.toggle("active", x.dataset.page === page));
 }
@@ -72,6 +74,7 @@ async function load() {
     orders = await purgeExpired(b.data || []);
     setStatus("");
     render();
+    if (profile?.role === "admin" && !$("history").classList.contains("hidden")) loadHistory();
   } catch (e) {
     console.error(e);
     setStatus(navigator.onLine ? "Synchronisation impossible, nouvelle tentative…" : "Hors connexion — données non synchronisées");
@@ -185,6 +188,7 @@ function resetOrder() {
   $("orderForm").reset();
   $("orderId").value = "";
   $("orderDate").value = today();
+  $("seller").value = sellerName();
   $("orderFormTitle").textContent = "Nouvelle commande";
   $("orderForm").classList.add("hidden");
 }
@@ -204,13 +208,13 @@ $("orderForm").addEventListener("submit", async e => {
     size: $("orderSize").value.trim(),
     customer: $("customer").value.trim(),
     phone: $("phone").value.trim(),
-    seller: $("seller").value.trim(),
     paid: $("paid").value,
     status: $("status").value,
     note: $("note").value.trim(),
     deleted_at: null,
     deletion_reason: null
   };
+  if (!id) row.seller = sellerName(); // vendeur = compte connecté (imposé aussi par la base)
   try {
     const q = id ? db.from("orders").update(row).eq("id", id) : db.from("orders").insert(row);
     const { error } = await q;
@@ -387,6 +391,7 @@ async function startApp(session) {
   profile = data;
   $("userBadge").textContent = `${data.prenom} ${data.nom}${data.role === "admin" ? " · Admin" : ""}`;
   $("navTeam").classList.toggle("hidden", data.role !== "admin");
+  $("navHistory").classList.toggle("hidden", data.role !== "admin");
   showLogin(false);
   load();
   subscribe();
@@ -401,6 +406,7 @@ function stopApp() {
   user = null; profile = null; cakes = []; orders = [];
   setStatus("");
   $("navTeam").classList.add("hidden");
+  $("navHistory").classList.add("hidden");
   nav("dashboard");
   showLogin(true);
 }
@@ -500,6 +506,56 @@ window.deleteMember = async id => {
   const { error } = await db.rpc("delete_member", { p_id: id });
   if (error) err(error); else loadTeam();
 };
+
+/* ---------- Historique (administrateur) ---------- */
+const ACTIONS = {
+  order_created: ["Commande enregistrée", "green"],
+  order_updated: ["Commande modifiée", ""],
+  order_status: ["État modifié", ""],
+  order_paid: ["Paiement modifié", ""],
+  order_recovered: ["Commande récupérée", "green"],
+  order_trashed: ["Mise à la corbeille", "red"],
+  order_restored: ["Commande restaurée", "green"],
+  order_deleted: ["Suppression définitive", "red"],
+  order_purged: ["Purge automatique (48 h)", "red"],
+  cake_created: ["Gâteau ajouté", "green"],
+  cake_updated: ["Gâteau modifié", ""],
+  cake_availability: ["Disponibilité modifiée", ""],
+  cake_deleted: ["Gâteau supprimé", "red"],
+  member_created: ["Compte créé", "green"],
+  member_deleted: ["Compte supprimé", "red"],
+  member_role: ["Rôle modifié", ""],
+  member_password: ["Mot de passe réinitialisé", ""]
+};
+let historyRows = [];
+
+async function loadHistory() {
+  if (profile?.role !== "admin") return;
+  const { data, error } = await db.from("history").select("*").order("created_at", { ascending: false }).limit(500);
+  if (error) { console.error(error); return; }
+  historyRows = data || [];
+  const sel = $("historyUser"), cur = sel.value;
+  const users = [...new Set(historyRows.map(h => h.user_label))].sort((a, b) => a.localeCompare(b, "fr"));
+  sel.innerHTML = '<option value="">Tous les comptes</option>' + users.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
+  if (users.includes(cur)) sel.value = cur;
+  renderHistory();
+}
+
+function renderHistory() {
+  const q = $("historySearch").value.toLowerCase().trim(), u = $("historyUser").value;
+  const rows = historyRows.filter(h =>
+    (!u || h.user_label === u) &&
+    (!q || [h.user_label, h.summary, (ACTIONS[h.action] || [h.action])[0]].join(" ").toLowerCase().includes(q)));
+  $("historyTable").innerHTML = rows.length
+    ? rows.map(h => {
+        const [label, cls] = ACTIONS[h.action] || [h.action, ""];
+        const when = new Date(h.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+        return `<tr><td>${when}</td><td><b>${esc(h.user_label)}</b></td><td><span class="tag ${cls}">${esc(label)}</span></td><td class="history-detail">${esc(h.summary)}</td></tr>`;
+      }).join("")
+    : '<tr><td colspan="4" class="empty">Aucune action enregistrée.</td></tr>';
+}
+$("historySearch").addEventListener("input", renderHistory);
+$("historyUser").addEventListener("change", renderHistory);
 
 /* ---------- Démarrage ---------- */
 async function init() {

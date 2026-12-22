@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gestion – Tartines d'Autrefois × Lallemand</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="locked">
@@ -42,6 +42,7 @@
   <button class="nav" data-page="cakes">Catalogue</button>
   <button class="nav" data-page="trash">Corbeille</button>
   <button class="nav hidden" id="navTeam" data-page="team">Équipe</button>
+  <button class="nav hidden" id="navHistory" data-page="history">Historique</button>
 </nav>
 <div class="awning" aria-hidden="true"></div>
 
@@ -132,8 +133,8 @@
           <label>Téléphone
             <input id="phone" type="tel" placeholder="06...">
           </label>
-          <label>Vendeur / vendeuse
-            <input id="seller" placeholder="Nom du vendeur">
+          <label>Vendeur (compte connecté)
+            <input id="seller" readonly tabindex="-1">
           </label>
           <label>Paiement
             <select id="paid">
@@ -251,9 +252,28 @@
       <div id="teamList"></div>
     </div>
   </section>
+  <!-- HISTORIQUE (administrateur) -->
+  <section id="history" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">Suivi des actions</p><h2>Historique</h2></div>
+    </div>
+    <p class="muted">Qui a enregistré, modifié, supprimé ou marqué une commande comme récupérée.</p>
+    <div class="toolbar">
+      <input id="historySearch" placeholder="Rechercher (client, gâteau, action...)">
+      <select id="historyUser"><option value="">Tous les comptes</option></select>
+    </div>
+    <div class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Compte</th><th>Action</th><th>Détail</th></tr></thead>
+          <tbody id="historyTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer>Gestion interne · Tartines d'Autrefois × Pâtisserie Lallemand</footer>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
