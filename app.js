@@ -17,6 +17,7 @@ const pseudoToEmail = p => String(p).trim().replace(/\s+/g, "").toLowerCase() + 
 
 let cakes = [], orders = [];
 let user = null, profile = null;
+let clients = [], editingOrder = null;
 let channel = null, photoFile = null;
 let loading = false, pendingLoad = false;
 let loadTimer = null, resubTimer = null;
@@ -30,6 +31,23 @@ const uid = () => crypto.randomUUID();
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dateFR = v => v ? new Date(v + "T12:00:00").toLocaleDateString("fr-FR") : "—";
 const payTag = v => v === "Réglé" ? '<span class="tag green">Réglé</span>' : '<span class="tag red">Non réglé</span>';
+const fmtSize = v => v ? (/^\d+$/.test(String(v).trim()) ? `${String(v).trim()} pers.` : esc(v)) : "—";
+const cakeLabel = o => `<span class="cake-name">${esc(o.cake)}${(o.quantity || 1) > 1 ? ` <span class="qty">× ${o.quantity}</span>` : ""}</span>`;
+const fmtPhone = v => {
+  const t = String(v ?? "").trim();
+  if (!t) return "—";
+  const shown = /^0\d{9}$/.test(t) ? t.replace(/(\d{2})(?=\d)/g, "$1 ") : t;
+  const raw = t.replace(/[^0-9+]/g, "");
+  return raw.length >= 6 ? `<a class="tel" href="tel:${esc(raw)}">${esc(shown)}</a>` : esc(shown);
+};
+// Étiquette de chaque cellule (utilisée par l'affichage « cartes » sur téléphone)
+function labelCells(tbody) {
+  if (!tbody) return;
+  const heads = [...tbody.closest("table").querySelectorAll("thead th")].map(h => h.textContent.trim());
+  tbody.querySelectorAll("tr").forEach(tr => {
+    if (tr.children.length === heads.length) [...tr.children].forEach((td, i) => td.setAttribute("data-label", heads[i]));
+  });
+}
 
 function err(e) {
   console.error(e);
@@ -50,10 +68,11 @@ function setStatus(msg) {
 }
 
 function nav(page) {
-  if ((page === "team" || page === "history") && profile?.role !== "admin") return;
+  if ((page === "team" || page === "history" || page === "clients") && profile?.role !== "admin") return;
   if (page === "history") loadHistory();
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("hidden", x.id !== page));
   document.querySelectorAll(".nav").forEach(x => x.classList.toggle("active", x.dataset.page === page));
+  document.querySelector(".nav.active")?.scrollIntoView?.({ inline: "center", block: "nearest", behavior: "smooth" });
 }
 document.querySelectorAll(".nav").forEach(x => x.addEventListener("click", () => nav(x.dataset.page)));
 document.querySelectorAll("[data-go]").forEach(x => x.addEventListener("click", () => nav(x.dataset.go)));
@@ -64,13 +83,16 @@ async function load() {
   if (loading) { pendingLoad = true; return; } // un chargement est en cours : on en rejouera un seul après
   loading = true;
   try {
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       db.from("cakes").select("*").order("name"),
-      db.from("orders").select("*").order("pickup_date", { ascending: false })
+      db.from("orders").select("*").order("pickup_date", { ascending: false }),
+      db.from("clients").select("*").order("nom")
     ]);
     if (a.error) throw a.error;
     if (b.error) throw b.error;
     cakes = a.data || [];
+    if (c.error) console.warn("Clients indisponibles :", c.error.message);
+    clients = c.error ? [] : (c.data || []);
     orders = await purgeExpired(b.data || []);
     setStatus("");
     render();
@@ -109,7 +131,8 @@ function subscribe() {
   if (channel) { const old = channel; channel = null; db.removeChannel(old); }
   const ch = db.channel("shared-tartines")
     .on("postgres_changes", { event: "*", schema: "public", table: "cakes" }, () => scheduleLoad())
-    .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => scheduleLoad());
+    .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => scheduleLoad())
+    .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, () => scheduleLoad());
   channel = ch;
   ch.subscribe(status => {
     if (ch !== channel) return; // événement d'un ancien canal : on ignore
@@ -140,7 +163,7 @@ function render() {
     .filter(o => o.pickup_date === today() && o.status !== "Remise au client")
     .sort((a, b) => (a.customer || "").localeCompare(b.customer || "", "fr"));
   $("todayTable").innerHTML = todays.length
-    ? todays.map(o => `<tr><td><b>${esc(o.cake)}</b></td><td>${esc(o.size || "—")}</td><td>${esc(o.customer)}</td><td>${esc(o.phone || "—")}</td><td>${payTag(o.paid)}</td><td>${esc(o.status)}</td><td class="note-cell">${esc(o.note || "—")}</td></tr>`).join("")
+    ? todays.map(o => `<tr><td><b>${cakeLabel(o)}</b></td><td>${fmtSize(o.size)}</td><td>${esc(o.customer)}</td><td>${fmtPhone(o.phone)}</td><td>${payTag(o.paid)}</td><td>${esc(o.status)}</td><td class="note-cell">${esc(o.note || "—")}</td></tr>`).join("")
     : "<tr><td colspan=\"7\" class=\"empty\">Aucune commande à retirer aujourd'hui.</td></tr>";
 
   const upcoming = active
@@ -148,7 +171,7 @@ function render() {
     .sort((a, b) => a.pickup_date.localeCompare(b.pickup_date))
     .slice(0, 8);
   $("upcomingTable").innerHTML = upcoming.length
-    ? upcoming.map(o => `<tr><td>${dateFR(o.pickup_date)}</td><td>${esc(o.cake)}</td><td>${esc(o.customer)}</td><td>${esc(o.size || "—")}</td><td>${payTag(o.paid)}</td><td>${esc(o.status)}</td></tr>`).join("")
+    ? upcoming.map(o => `<tr><td>${dateFR(o.pickup_date)}</td><td>${cakeLabel(o)}</td><td>${esc(o.customer)}</td><td>${fmtSize(o.size)}</td><td>${payTag(o.paid)}</td><td>${esc(o.status)}</td></tr>`).join("")
     : '<tr><td colspan="6" class="empty">Aucune commande à venir.</td></tr>';
 
   const search = $("searchOrder").value.toLowerCase().trim(), month = $("filterMonth").value;
@@ -156,7 +179,7 @@ function render() {
     (!search || [o.cake, o.customer, o.phone, o.seller].join(" ").toLowerCase().includes(search)) &&
     (!month || (o.pickup_date || "").startsWith(month)));
   $("ordersTable").innerHTML = filtered.length
-    ? filtered.map(o => `<tr><td>${dateFR(o.pickup_date)}</td><td><b>${esc(o.cake)}</b></td><td>${esc(o.size || "—")}</td><td>${esc(o.customer)}</td><td>${esc(o.phone || "—")}</td><td>${esc(o.seller || "—")}</td><td>${payTag(o.paid)}</td><td><select onchange="changeStatus('${o.id}',this.value)">${["À préparer", "En préparation", "Prête", "Remise au client"].map(s => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td><td><button class="action" onclick="editOrder('${o.id}')">Modifier</button> <button class="action recovered-action" onclick="markRecovered('${o.id}')">✓ Récupérée</button> <button class="action" onclick="deleteOrder('${o.id}')">Supprimer</button></td></tr>`).join("")
+    ? filtered.map(o => `<tr><td>${dateFR(o.pickup_date)}</td><td><b>${cakeLabel(o)}</b></td><td>${fmtSize(o.size)}</td><td>${esc(o.customer)}</td><td>${fmtPhone(o.phone)}</td><td>${esc(o.seller || "—")}</td><td>${payTag(o.paid)}</td><td><select onchange="changeStatus('${o.id}',this.value)">${["À préparer", "En préparation", "Prête", "Remise au client"].map(s => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td><td><button class="action" onclick="editOrder('${o.id}')">Modifier</button> <button class="action recovered-action" onclick="markRecovered('${o.id}')">✓ Récupérée</button> <button class="action" onclick="deleteOrder('${o.id}')">Supprimer</button></td></tr>`).join("")
     : '<tr><td colspan="9" class="empty">Aucune commande trouvée.</td></tr>';
 
   $("availabilityGrid").innerHTML = cakes.length
@@ -171,7 +194,7 @@ function render() {
   $("trashList").innerHTML = trashed.length
     ? trashed.map(o => {
         const left = Math.max(0, TRASH_MS - (Date.now() - new Date(o.deleted_at).getTime()));
-        return `<div class="trash-item"><div class="trash-info"><b>${esc(o.cake)} — ${esc(o.customer)}</b><small class="muted">${dateFR(o.pickup_date)} · ${esc(o.deletion_reason || "Commande supprimée")}</small><span class="remaining-time">Suppression définitive dans ${Math.floor(left / 3600000)} h ${Math.floor(left % 3600000 / 60000)} min</span></div><div class="trash-actions"><button class="btn secondary" onclick="restoreOrder('${o.id}')">Restaurer</button><button class="btn danger" onclick="permanentDelete('${o.id}')">Supprimer définitivement</button></div></div>`;
+        return `<div class="trash-item"><div class="trash-info"><b>${cakeLabel(o)} — ${esc(o.customer)}</b><small class="muted">${dateFR(o.pickup_date)} · ${esc(o.deletion_reason || "Commande supprimée")}</small><span class="remaining-time">Suppression définitive dans ${Math.floor(left / 3600000)} h ${Math.floor(left % 3600000 / 60000)} min</span></div><div class="trash-actions"><button class="btn secondary" onclick="restoreOrder('${o.id}')">Restaurer</button><button class="btn danger" onclick="permanentDelete('${o.id}')">Supprimer définitivement</button></div></div>`;
       }).join("")
     : '<div class="empty">La corbeille est vide.</div>';
 
@@ -179,17 +202,63 @@ function render() {
   sel.innerHTML = '<option value="">Choisir un gâteau</option>' +
     cakes.map(c => `<option value="${esc(c.name)}" ${!c.available && c.name !== val ? "disabled" : ""}>${esc(c.name)}${c.available ? "" : " (indisponible)"}</option>`).join("");
   if ([...sel.options].some(x => x.value === val)) sel.value = val;
+  fillClientSelect();
+  renderClients();
+  ["upcomingTable", "todayTable", "ordersTable"].forEach(i => labelCells($(i)));
 }
 $("searchOrder").addEventListener("input", render);
 $("filterMonth").addEventListener("change", render);
 
 /* ---------- Commandes ---------- */
+const clientLabel = c => `${c.nom} ${c.prenom} — ${fmtPhoneText(c.telephone)}`;
+const fmtPhoneText = v => /^0\d{9}$/.test(v) ? v.replace(/(\d{2})(?=\d)/g, "$1 ") : v;
+
+// Liste déroulante des clients : clients valides + « Nouveau client »
+function fillClientSelect(selected) {
+  const sel = $("orderClient"), cur = selected ?? sel.value;
+  const valid = clients.filter(c => c.etat === "valide");
+  let html = '<option value="">Choisir un client</option><option value="__new__">+ Nouveau client</option>' +
+    valid.map(c => `<option value="${c.id}">${esc(clientLabel(c))}</option>`).join("");
+  if (editingOrder) {
+    const cid = editingOrder.client_id;
+    if (cid && !valid.some(c => c.id === cid)) {
+      const c = clients.find(x => x.id === cid);
+      html += `<option value="${cid}">${esc(c ? clientLabel(c) : editingOrder.customer)} (désactivé)</option>`;
+    }
+    if (!cid) html += `<option value="keep">${esc(editingOrder.customer)} (non enregistré)</option>`;
+  }
+  sel.innerHTML = html;
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+
+function toggleNewClient() {
+  const on = $("orderClient").value === "__new__";
+  $("newClientBox").classList.toggle("hidden", !on);
+  ["clientPrenom", "clientNom", "clientPhone"].forEach(i => { $(i).required = on; if (!on) $(i).value = ""; });
+}
+$("orderClient").addEventListener("change", toggleNewClient);
+
+async function createClient(prenom, nom, tel) {
+  const row = { prenom: prenom.trim(), nom: nom.trim(), telephone: tel.trim() };
+  if (!row.prenom || !row.nom || !row.telephone) throw new Error("Le prénom, le nom et le téléphone du client sont obligatoires.");
+  const { data, error } = await db.from("clients").insert(row).select().single();
+  if (error) {
+    if (error.code === "23505") throw new Error("Ce client existe déjà (ou il est désactivé). Choisissez-le dans la liste ou demandez à l'administratrice.");
+    throw error;
+  }
+  return data;
+}
+
 function resetOrder() {
+  editingOrder = null;
   $("orderForm").reset();
   $("orderId").value = "";
   $("orderDate").value = today();
+  $("orderQty").value = 1;
   $("seller").value = sellerName();
   $("orderFormTitle").textContent = "Nouvelle commande";
+  fillClientSelect("");
+  toggleNewClient();
   $("orderForm").classList.add("hidden");
 }
 $("newOrder").addEventListener("click", () => {
@@ -202,20 +271,34 @@ $("cancelOrder").addEventListener("click", resetOrder);
 $("orderForm").addEventListener("submit", async e => {
   e.preventDefault();
   const id = $("orderId").value;
-  const row = {
-    pickup_date: $("orderDate").value,
-    cake: $("orderCake").value,
-    size: $("orderSize").value.trim(),
-    customer: $("customer").value.trim(),
-    phone: $("phone").value.trim(),
-    paid: $("paid").value,
-    status: $("status").value,
-    note: $("note").value.trim(),
-    deleted_at: null,
-    deletion_reason: null
-  };
-  if (!id) row.seller = sellerName(); // vendeur = compte connecté (imposé aussi par la base)
+  const choice = $("orderClient").value;
   try {
+    const row = {
+      pickup_date: $("orderDate").value,
+      cake: $("orderCake").value,
+      size: $("orderSize").value.trim(),
+      quantity: parseInt($("orderQty").value, 10) || 1,
+      paid: $("paid").value,
+      status: $("status").value,
+      note: $("note").value.trim(),
+      deleted_at: null,
+      deletion_reason: null
+    };
+    if (!/^\d*$/.test(row.size)) throw new Error("Le nombre de personnes doit être un nombre.");
+    if (row.quantity < 1 || row.quantity > 99) throw new Error("Le nombre de gâteaux doit être compris entre 1 et 99.");
+
+    if (choice === "__new__") {
+      const c = await createClient($("clientPrenom").value, $("clientNom").value, $("clientPhone").value);
+      row.client_id = c.id; row.customer = `${c.prenom} ${c.nom}`; row.phone = c.telephone;
+    } else if (choice === "keep") {
+      // client non enregistré (ancienne commande) : on garde les valeurs d'origine
+    } else {
+      const c = clients.find(x => x.id === choice);
+      if (c) { row.client_id = c.id; row.customer = `${c.prenom} ${c.nom}`; row.phone = c.telephone; }
+      else if (!(editingOrder && editingOrder.client_id === choice)) throw new Error("Choisissez un client.");
+    }
+    if (!id) row.seller = sellerName(); // vendeur = compte connecté (imposé aussi par la base)
+
     const q = id ? db.from("orders").update(row).eq("id", id) : db.from("orders").insert(row);
     const { error } = await q;
     if (error) throw error;
@@ -228,6 +311,7 @@ $("orderForm").addEventListener("submit", async e => {
 window.editOrder = id => {
   const o = orders.find(x => x.id === id && !x.deleted_at);
   if (!o) return;
+  editingOrder = o;
   $("orderId").value = o.id;
   $("orderFormTitle").textContent = "Modifier la commande";
   $("orderDate").value = o.pickup_date;
@@ -236,13 +320,15 @@ window.editOrder = id => {
     $("orderCake").add(new Option(o.cake, o.cake));
   }
   $("orderCake").value = o.cake;
-  $("orderSize").value = o.size || "";
-  $("customer").value = o.customer;
-  $("phone").value = o.phone || "";
+  const n = parseInt(o.size, 10);
+  $("orderSize").value = Number.isFinite(n) ? n : "";
+  $("orderQty").value = o.quantity || 1;
   $("seller").value = o.seller || "";
   $("paid").value = o.paid;
   $("status").value = o.status;
   $("note").value = o.note || "";
+  fillClientSelect(o.client_id || "keep");
+  toggleNewClient();
   $("orderForm").classList.remove("hidden");
   $("orderForm").scrollIntoView({ behavior: "smooth" });
 };
@@ -362,8 +448,8 @@ window.deleteCake = async id => {
 
 /* ---------- Export CSV ---------- */
 $("exportCsv").addEventListener("click", () => {
-  const heads = ["Date de retrait", "Gâteau", "Nombre de personnes", "Client", "Téléphone", "Vendeur", "Paiement", "État", "Remarque"];
-  const rows = orders.filter(o => !o.deleted_at).map(o => [o.pickup_date, o.cake, o.size, o.customer, o.phone, o.seller, o.paid, o.status, o.note]);
+  const heads = ["Date de retrait", "Gâteau", "Nombre de gâteaux", "Nombre de personnes", "Client", "Téléphone", "Vendeur", "Paiement", "État", "Remarque"];
+  const rows = orders.filter(o => !o.deleted_at).map(o => [o.pickup_date, o.cake, o.quantity || 1, o.size, o.customer, o.phone, o.seller, o.paid, o.status, o.note]);
   const csv = [heads, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -392,6 +478,7 @@ async function startApp(session) {
   $("userBadge").textContent = `${data.prenom} ${data.nom}${data.role === "admin" ? " · Admin" : ""}`;
   $("navTeam").classList.toggle("hidden", data.role !== "admin");
   $("navHistory").classList.toggle("hidden", data.role !== "admin");
+  $("navClients").classList.toggle("hidden", data.role !== "admin");
   showLogin(false);
   load();
   subscribe();
@@ -403,10 +490,11 @@ function stopApp() {
   clearTimeout(loadTimer);
   clearTimeout(resubTimer);
   if (channel) { const old = channel; channel = null; db.removeChannel(old); }
-  user = null; profile = null; cakes = []; orders = [];
+  user = null; profile = null; cakes = []; orders = []; clients = []; editingOrder = null;
   setStatus("");
   $("navTeam").classList.add("hidden");
   $("navHistory").classList.add("hidden");
+  $("navClients").classList.add("hidden");
   nav("dashboard");
   showLogin(true);
 }
@@ -451,12 +539,12 @@ async function loadTeam() {
     const isMe = p.id === user?.id;
     const isAdmin = p.role === "admin";
     let buttons = "";
-    if (!isMe) {
+    if (!isMe && !p.protected) {
       buttons = isAdmin
         ? `<button class="action" onclick="setMemberRole('${p.id}','member')">Retirer admin</button>`
         : `<button class="action" onclick="setMemberRole('${p.id}','admin')">Passer admin</button> <button class="action" onclick="resetMemberPassword('${p.id}')">Nouveau mot de passe</button> <button class="action" onclick="deleteMember('${p.id}')">Supprimer</button>`;
     }
-    return `<div class="cake-row"><div><b>${esc(p.prenom)} ${esc(p.nom)}</b> <span class="tag ${isAdmin ? "" : "green"}">${isAdmin ? "Admin" : "Membre"}</span>${isMe ? ' <small class="muted">(vous)</small>' : ""}<br><small class="muted">Pseudo : ${esc(p.pseudo)}</small></div><div>${buttons}</div></div>`;
+    return `<div class="cake-row"><div><b>${esc(p.prenom)} ${esc(p.nom)}</b> <span class="tag ${isAdmin ? "" : "green"}">${isAdmin ? "Admin" : "Membre"}</span>${p.protected ? ' <span class="tag">Protégé</span>' : ""}${isMe ? ' <small class="muted">(vous)</small>' : ""}<br><small class="muted">Pseudo : ${esc(p.pseudo)}</small></div><div>${buttons}</div></div>`;
   }).join("");
 }
 
@@ -507,6 +595,75 @@ window.deleteMember = async id => {
   if (error) err(error); else loadTeam();
 };
 
+/* ---------- Clients (administrateur) ---------- */
+function renderClients() {
+  if (profile?.role !== "admin") return;
+  const q = $("clientSearch").value.toLowerCase().trim(), f = $("clientFilter").value;
+  const rows = clients.filter(c => (!f || c.etat === f) && (!q || [c.nom, c.prenom, c.telephone].join(" ").toLowerCase().includes(q)));
+  $("clientsTable").innerHTML = rows.length
+    ? rows.map(c => {
+        const ok = c.etat === "valide";
+        const n = orders.filter(o => o.client_id === c.id && !o.deleted_at).length;
+        return `<tr><td><b>${esc(c.nom)}</b></td><td>${esc(c.prenom)}</td><td>${esc(fmtPhoneText(c.telephone))}</td><td>${n}</td><td><span class="tag ${ok ? "green" : "red"}">${ok ? "Valide" : "Non valide"}</span></td><td><button class="action" onclick="editClient('${c.id}')">Modifier</button> <button class="action" onclick="toggleClient('${c.id}')">${ok ? "Désactiver" : "Activer"}</button></td></tr>`;
+      }).join("")
+    : '<tr><td colspan="6" class="empty">Aucun client.</td></tr>';
+  labelCells($("clientsTable"));
+}
+$("clientSearch").addEventListener("input", renderClients);
+$("clientFilter").addEventListener("change", renderClients);
+
+function resetClientForm() {
+  $("clientForm").reset();
+  $("cfId").value = "";
+  $("clientFormTitle").textContent = "Ajouter un client";
+  $("clientForm").classList.add("hidden");
+}
+$("newClient").addEventListener("click", () => { resetClientForm(); $("clientForm").classList.remove("hidden"); });
+$("cancelClient").addEventListener("click", resetClientForm);
+
+$("clientForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const id = $("cfId").value;
+  const row = {
+    prenom: $("cfPrenom").value.trim(),
+    nom: $("cfNom").value.trim(),
+    telephone: $("cfPhone").value.trim(),
+    etat: $("cfEtat").value
+  };
+  try {
+    const q = id ? db.from("clients").update(row).eq("id", id) : db.from("clients").insert(row);
+    const { error } = await q;
+    if (error) throw error.code === "23505" ? new Error("Ce client existe déjà.") : error;
+    resetClientForm();
+    await load();
+  } catch (x) { err(x); }
+});
+
+window.editClient = id => {
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  $("cfId").value = c.id;
+  $("cfPrenom").value = c.prenom;
+  $("cfNom").value = c.nom;
+  $("cfPhone").value = c.telephone;
+  $("cfEtat").value = c.etat;
+  $("clientFormTitle").textContent = "Modifier le client";
+  $("clientForm").classList.remove("hidden");
+  $("clientForm").scrollIntoView({ behavior: "smooth" });
+};
+
+window.toggleClient = async id => {
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  const etat = c.etat === "valide" ? "non_valide" : "valide";
+  const msg = etat === "non_valide"
+    ? `Désactiver ${c.prenom} ${c.nom} ? Il ne pourra plus être choisi pour une nouvelle commande.`
+    : `Réactiver ${c.prenom} ${c.nom} ?`;
+  if (!confirm(msg)) return;
+  const { error } = await db.from("clients").update({ etat }).eq("id", id);
+  if (error) err(error); else load();
+};
+
 /* ---------- Historique (administrateur) ---------- */
 const ACTIONS = {
   order_created: ["Commande enregistrée", "green"],
@@ -525,7 +682,10 @@ const ACTIONS = {
   member_created: ["Compte créé", "green"],
   member_deleted: ["Compte supprimé", "red"],
   member_role: ["Rôle modifié", ""],
-  member_password: ["Mot de passe réinitialisé", ""]
+  member_password: ["Mot de passe réinitialisé", ""],
+  client_created: ["Client ajouté", "green"],
+  client_updated: ["Client modifié", ""],
+  client_state: ["Client activé / désactivé", ""]
 };
 let historyRows = [];
 
@@ -557,6 +717,7 @@ function renderHistory() {
         return `<tr><td>${when}</td><td><b>${esc(h.user_label)}</b></td><td><span class="tag ${cls}">${esc(label)}</span></td><td class="history-detail">${esc(h.summary)}</td></tr>`;
       }).join("")
     : '<tr><td colspan="4" class="empty">Aucune action enregistrée.</td></tr>';
+  labelCells($("historyTable"));
 }
 $("historySearch").addEventListener("input", renderHistory);
 $("historyUser").addEventListener("change", renderHistory);
@@ -565,6 +726,7 @@ $("historyUser").addEventListener("change", renderHistory);
 async function init() {
   $("today").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("orderDate").value = today();
+  $("year").textContent = new Date().getFullYear();
 
   const { data: { session } } = await db.auth.getSession();
   if (session) await startApp(session); else showLogin(true);

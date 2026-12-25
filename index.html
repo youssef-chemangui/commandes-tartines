@@ -1,9 +1,8 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Gestion – Tartines d'Autrefois × Lallemand</title>
   <meta name="theme-color" content="#3b2218">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Commandes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=7">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="locked">
@@ -26,6 +25,7 @@
     <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required></label>
     <button class="btn primary" type="submit">Se connecter</button>
     <p id="loginError" class="login-error"></p>
+    <p class="copyright">© 2026 Youssef Chemangui — Tous droits réservés</p>
   </form>
 </div>
 
@@ -52,6 +52,7 @@
   <button class="nav" data-page="trash">Corbeille</button>
   <button class="nav hidden" id="navTeam" data-page="team">Équipe</button>
   <button class="nav hidden" id="navHistory" data-page="history">Historique</button>
+  <button class="nav hidden" id="navClients" data-page="clients">Clients</button>
 </nav>
 <div class="awning" aria-hidden="true"></div>
 
@@ -128,20 +129,27 @@
             <select id="orderCake" required></select>
           </label>
           <label>Nombre de personnes
-            <input id="orderSize" list="sizes" placeholder="Ex. 6 personnes">
-            <datalist id="sizes">
-              <option value="4 personnes"><option value="6 personnes">
-              <option value="8 personnes"><option value="10 personnes">
-              <option value="12 personnes"><option value="15 personnes">
-              <option value="20 personnes">
-            </datalist>
+            <input id="orderSize" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Ex. 6">
           </label>
-          <label>Nom du client *
-            <input id="customer" required placeholder="Nom et prénom">
+          <label>Nombre de gâteaux *
+            <input id="orderQty" type="number" min="1" max="99" step="1" inputmode="numeric" value="1" required>
           </label>
-          <label>Téléphone
-            <input id="phone" type="tel" placeholder="06...">
+          <label class="full-width">Client *
+            <select id="orderClient" required></select>
           </label>
+          <div id="newClientBox" class="full-width new-client hidden">
+            <div class="form-grid">
+              <label>Prénom du client *
+                <input id="clientPrenom" autocomplete="off" placeholder="Prénom">
+              </label>
+              <label>Nom du client *
+                <input id="clientNom" autocomplete="off" placeholder="Nom">
+              </label>
+              <label class="full-width">Téléphone *
+                <input id="clientPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="06 12 34 56 78">
+              </label>
+            </div>
+          </div>
           <label>Vendeur (compte connecté)
             <input id="seller" readonly tabindex="-1">
           </label>
@@ -261,6 +269,50 @@
       <div id="teamList"></div>
     </div>
   </section>
+  <!-- CLIENTS (administrateur) -->
+  <section id="clients" class="page hidden">
+    <div class="section-heading">
+      <div><p class="eyebrow">Administration</p><h2>Clients</h2></div>
+      <button class="btn primary" id="newClient">+ Ajouter un client</button>
+    </div>
+    <p class="muted">Seuls les clients « valides » peuvent être choisis pour une nouvelle commande.</p>
+    <div class="toolbar">
+      <input id="clientSearch" placeholder="Rechercher (nom, prénom, téléphone)">
+      <select id="clientFilter">
+        <option value="">Tous les états</option>
+        <option value="valide">Valides</option>
+        <option value="non_valide">Non valides</option>
+      </select>
+    </div>
+    <div class="panel">
+      <form id="clientForm" class="form hidden">
+        <h3 id="clientFormTitle">Ajouter un client</h3>
+        <input type="hidden" id="cfId">
+        <div class="form-grid">
+          <label>Prénom *<input id="cfPrenom" required autocomplete="off"></label>
+          <label>Nom *<input id="cfNom" required autocomplete="off"></label>
+          <label>Téléphone *<input id="cfPhone" type="tel" inputmode="tel" required autocomplete="off" placeholder="06 12 34 56 78"></label>
+          <label>État
+            <select id="cfEtat">
+              <option value="valide">Valide</option>
+              <option value="non_valide">Non valide</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn secondary" id="cancelClient">Annuler</button>
+          <button class="btn primary" type="submit">Enregistrer</button>
+        </div>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nom</th><th>Prénom</th><th>Téléphone</th><th>Commandes</th><th>État</th><th>Actions</th></tr></thead>
+          <tbody id="clientsTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- HISTORIQUE (administrateur) -->
   <section id="history" class="page hidden">
     <div class="section-heading">
@@ -282,7 +334,7 @@
   </section>
 </main>
 
-<footer>Gestion interne · Tartines d'Autrefois × Pâtisserie Lallemand</footer>
-<script src="app.js?v=7"></script>
+<footer>Gestion interne · Tartines d'Autrefois × Pâtisserie Lallemand<br>© <span id="year">2026</span> Youssef Chemangui — Tous droits réservés</footer>
+<script src="app.js?v=10"></script>
 </body>
 </html>
